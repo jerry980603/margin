@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>英文作文組句器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+<style>
+/* VOICE everyday study tool, calm and exact
+   IDEA a ruled exam answer sheet marked up with blue pen, highlighter and a teacher's red pen
+   PICTURE the live essay sheet: each step shows a safe line and an advanced line, red notes for common errors, yellow notes for your own past mistakes
+   COLOUR white paper, blue-pen ink, highlighter yellow, red-pen labels; night = same sheet under a desk lamp
+   TYPE Noto Sans TC for UI and labels + Source Serif 4 for the English lines
+   LAYOUT laptop: compact sticky selector left, sticky toolbar + sheet right; phone: one-line scrolling chip rows, sticky toolbar, sheet */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10121a);--ink:light-dark(#171a22,#e8eaf1);--muted:light-dark(#5a6070,#a3a9b8);--panel:light-dark(#f2f4f9,#191c27);--paper:light-dark(#ffffff,#161925);--rule:light-dark(#dbe3f2,#283047);--pen:light-dark(#1f3fbf,#8fa7ff);--penInk:light-dark(#ffffff,#0d1020);--red:light-dark(#c8352a,#ff8274);--hl:light-dark(#fff0a0,#5b4b06);--warn:light-dark(#fff7d6,#2c2610);--warnEdge:light-dark(#e2c24a,#8a7420)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+header{padding:22px max(4vw,16px) 0;max-width:1320px;margin:auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font-size:clamp(26px,3.4vw,36px);line-height:1.1;letter-spacing:-.02em;margin:0}
+header p{margin:0;color:var(--muted);font-size:14.5px}
+.app{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px;max-width:1320px;margin:auto;padding:16px max(4vw,16px) 48px}
+/* selector */
+.ctrl{position:sticky;top:12px;align-self:start;display:grid;gap:10px;max-height:calc(100vh - 24px);overflow:auto;padding-right:4px}
+.grp{background:var(--panel);border-radius:12px;padding:12px}
+.grp h2{font-size:14.5px;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.grp h2 small{font-weight:400;color:var(--muted);font-size:12.5px}
+.sublab{font-size:12px;color:var(--muted);margin:8px 0 5px}
+.sublab:first-of-type{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{position:relative;flex:none}
+.chip input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip span{display:inline-flex;align-items:center;min-height:36px;padding:0 11px;border-radius:999px;border:1.5px solid var(--rule);background:var(--paper);font-size:14px;white-space:nowrap}
+.chip input:checked+span{background:var(--pen);border-color:var(--pen);color:var(--penInk);font-weight:500}
+.chip input:focus-visible+span{outline:3px solid var(--red);outline-offset:2px}
+details.grp summary{cursor:pointer;list-style:none;display:grid;gap:2px}
+details.grp summary::-webkit-details-marker{display:none}
+details.grp summary b{font-size:14.5px;display:flex;justify-content:space-between}
+details.grp summary b::after{content:"調整 ▾";font-weight:400;font-size:12.5px;color:var(--pen)}
+details[open].grp summary b::after{content:"收起 ▴"}
+details.grp summary span{font-size:13px;color:var(--muted)}
+details.grp summary:focus-visible{outline:3px solid var(--red);outline-offset:4px;border-radius:4px}
+.tasks{margin-top:10px;display:grid;gap:4px}
+/* toolbar */
+.out{display:grid;gap:14px;align-content:start}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1.5px solid var(--rule);border-radius:999px;overflow:hidden}
+.seg button{min-height:38px;padding:0 12px;border:0;background:var(--paper);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.count{font-size:13.5px;color:var(--muted);white-space:nowrap}
+.count b{color:var(--ink);font-variant-numeric:tabular-nums}
+.copy{min-height:38px;padding:0 14px;border-radius:999px;border:0;background:var(--pen);color:var(--penInk);font:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.copy.alt{background:var(--panel);color:var(--ink);border:1.5px solid var(--rule)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+/* sheet */
+.sheet{background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:20px clamp(14px,3vw,30px) 24px;box-shadow:0 10px 30px -20px rgba(20,30,60,.35)}
+.sheet>h2{font-size:20px;margin:0;line-height:1.3}
+.sheet .sub{margin:2px 0 0;color:var(--muted);font-size:13.5px}
+.para{margin-top:18px}
+.para h3{font-size:14.5px;color:var(--red);margin:0;padding-bottom:6px;border-bottom:2px solid var(--red)}
+.step{padding:12px 0;border-bottom:1px solid var(--rule)}
+.lb{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--red);font-weight:500;margin-bottom:4px}
+.lb i{font-style:normal;color:var(--muted);font-weight:400}
+.vbtn{margin-left:auto;min-height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--rule);background:var(--paper);color:var(--pen);font:inherit;font-size:12.5px;cursor:pointer}
+[data-view=b] .vbtn{display:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:4px 22px}
+.en{font:16.5px/1.65 "Source Serif 4",Georgia,serif}
+.en::before{display:block;font:500 11px/1.4 "Noto Sans TC",sans-serif;color:var(--muted);margin-bottom:1px}
+.base::before{content:"保底"}
+.adv::before{content:"進階";color:var(--pen)}
+[data-view=b] .adv,[data-view=a] .base{display:none}
+[data-view=b] .pair,[data-view=a] .pair{grid-template-columns:1fr}
+[data-view=b] .en,[data-view=a] .en{font-size:18px}
+[data-view=b] .en::before,[data-view=a] .en::before{display:none}
+.meta{display:grid;gap:4px;margin-top:6px}
+[data-notes=off] .meta{display:none}
+.guide{max-width:1320px;margin:12px auto 0;padding:0 max(4vw,16px)}
+.guide details{background:var(--panel);border-radius:12px;padding:10px 16px}
+.guide summary{cursor:pointer;font-weight:700;font-size:14.5px}
+.guide summary:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.guide ol{margin:8px 0 2px;padding-left:1.4em;display:grid;gap:4px;font-size:14.5px}
+.guide b{color:var(--pen)}
+.prompt{font-size:14px;margin:2px 0 6px;color:var(--muted)}
+.prompt mark,.prompt .slot{font-family:"Source Serif 4",Georgia,serif;font-size:15px}
+.prompt .sep{margin:0 4px}
+.prac textarea{width:100%;min-height:62px;resize:vertical;font:16.5px/1.6 "Source Serif 4",Georgia,serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--rule);border-radius:8px;padding:8px 10px}
+.prac textarea:focus-visible{outline:3px solid var(--pen);outline-offset:1px;border-color:var(--pen)}
+.pbtn{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.pbtn button{min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--rule);background:var(--paper);color:var(--ink);font:inherit;font-size:13.5px;cursor:pointer}
+.pbtn button.go{background:var(--pen);border-color:var(--pen);color:var(--penInk)}
+.pbtn small{color:var(--muted);font-size:12.5px}
+.hint{font:15px/1.6 "Source Serif 4",Georgia,serif;margin:6px 0 0;color:var(--muted)}
+.res{margin-top:8px;display:grid;gap:6px}
+.chk{font-size:13.5px;margin:0;padding:4px 8px;border-radius:4px}
+.chk.ok{color:var(--pen)}
+.chk.bad{background:var(--warn);border-left:3px solid var(--warnEdge)}
+[hidden]{display:none!important}
+.err{font-size:13.5px;color:var(--red);margin:0;line-height:1.5}
+.err::before{content:"常錯　";font-weight:700}
+.wn{font-size:13.5px;margin:0;background:var(--warn);border-left:3px solid var(--warnEdge);padding:4px 8px;border-radius:0 4px 4px 0;line-height:1.5}
+.wn b{margin-right:6px}
+.wn.again{display:inline-block;justify-self:start;padding:1px 8px;font-size:12.5px}
+mark{background:linear-gradient(transparent 38%,var(--hl) 38%,var(--hl) 92%,transparent 92%);color:inherit;padding:0 1px}
+.slot{color:var(--pen);font-family:"Noto Sans TC",sans-serif;font-size:14px;font-weight:500}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+.panel{background:var(--panel);border-radius:12px;padding:14px 16px}
+.panel h4{margin:0 0 8px;font-size:14.5px}
+.panel ul{margin:0;padding:0;list-style:none;display:grid;gap:5px}
+.panel li{font-size:14.5px;display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--rule);padding-bottom:4px}
+.panel li i{font-style:normal;font-family:"Source Serif 4",Georgia,serif}
+.panel li span{color:var(--muted);font-size:13.5px;white-space:nowrap}
+.panel p{margin:0;font-size:14px}
+footer{max-width:1320px;margin:auto;padding:0 max(4vw,16px) 32px;color:var(--muted);font-size:12.5px}
+@media(max-width:900px){
+ .app{grid-template-columns:minmax(0,1fr);gap:14px}
+ .ctrl{position:static;max-height:none;overflow:visible;padding:0}
+ .grp{padding:10px 12px}
+ .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px 2px;scroll-padding:0 12px}
+ .chips::-webkit-scrollbar{display:none}
+ .tasks .chips{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
+}
+@media(max-width:640px){
+ .pair{grid-template-columns:1fr}
+ .bar{position:static;gap:8px;padding-top:0}
+ .opts{gap:6px}
+ .seg button{padding:0 10px;font-size:13.5px}
+ .act{width:100%;justify-content:space-between}
+ .act .count{margin-right:auto}
+ .copy{padding:0 12px;font-size:13.5px}
+}
+</style>
+</head>
+<body>
+<header>
+<h1>英文作文組句器</h1>
+<p>題型 → 主題 → 對照保底句與進階句。黃底是你自己作文出現過的錯。</p>
+</header>
+<div class="guide"><details id="guide"><summary>怎麼用這個工具（5 步）</summary><ol>
+<li><b>選題型和主題</b>：先看兩段的步驟順序，練到 2 分鐘內決定每段寫什麼。</li>
+<li><b>練習模式寫句子</b>：照提示內容自己寫完整句子，按「對照」看保底和進階，系統會檢查你的老錯誤。</li>
+<li><b>自己升級</b>：切「只看保底」，自己把 2–3 句改成進階句，再切「只看進階」對照；每步按「↻」可看別種寫法。一篇進階句 2–3 句就夠。</li>
+<li><b>補細節</b>：每個論點自己加一句具體例子或經驗，目標 250 字以上。示範內容和數字是編的，不要背。</li>
+<li><b>每週兩次實戰</b>：回 Margin 的作文頁按「寫一篇」，不開組句器、計時 40 分鐘寫一題考古題，寫完請 Claude 照五項批改。</li>
+</ol></details></div>
+<main class="app">
+<aside class="ctrl">
+<section class="grp"><h2>題型 <small>自動帶入段落任務</small></h2><div class="chips" id="fmts" role="radiogroup" aria-label="題型"></div></section>
+<section class="grp"><h2>主題</h2><div id="topics"></div></section>
+<details class="grp" id="custom"><summary><b>段落任務</b><span id="taskSum"></span></summary>
+<div class="tasks"><div class="sublab">第一段（最多 2 項）</div><div class="chips" id="p1"></div><div class="sublab">第二段（最多 3 項）</div><div class="chips" id="p2"></div><p class="sublab">照題目「第一段……第二段……」的指示勾選。</p></div>
+</details>
+</aside>
+<section class="out">
+<div class="bar">
+<div class="opts">
+<div class="seg" role="group" aria-label="顯示哪一層"><button type="button" data-view="ba">對照</button><button type="button" data-view="b">只看保底</button><button type="button" data-view="a">只看進階</button><button type="button" data-view="p">練習</button></div>
+<div class="seg" role="group" aria-label="內容"><button type="button" data-mode="fill">填好內容</button><button type="button" data-mode="blank">空白模板</button></div>
+<div class="seg" role="group" aria-label="提醒"><button type="button" id="notes" aria-pressed="true">提醒</button><button type="button" id="shuffle">全換寫法</button></div>
+</div>
+<div class="act"><span class="count">保底 <b id="wcB">0</b> 字・進階 <b id="wcA">0</b> 字</span><button type="button" class="copy alt" id="copyB">複製保底</button><button type="button" class="copy" id="copyA">複製進階</button></div>
+</div>
+<article class="sheet" id="sheet" aria-live="polite"></article>
+<div class="panels">
+<div class="panel"><h4>主題詞彙</h4><ul id="vocab"></ul></div>
+<div class="panel"><h4>寫作順序</h4><p>切題 → 論點 → 細節 → 連貫 → 準確 → 最後才升級句型。先用保底句寫對，再挑 2–3 句換成進階句。</p></div>
+<div class="panel"><h4>這組合的提醒</h4><p id="tip"></p></div>
+</div>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<footer>保底句為自創；進階句依官方佳作句型改寫或修正。黃底警示整理自你的 10 篇作文批改。反白內容（含圖表百分比）是示範，不是真實數據，請換成題目給的資料和你自己的論點。</footer>
+<script src="essay-page.js"></script>
+</body>
+</html>
