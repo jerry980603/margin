@@ -26,7 +26,11 @@ input[type=text], input[type=password] { width:100%; min-height:44px; border-rad
 .d { background:transparent; color:var(--bad); box-shadow:inset 0 0 0 1.5px var(--bad); }
 .row { display:flex; gap:8px; flex-wrap:wrap; } .row .btn { flex:1; }
 .ok { color:var(--ok); } .err { color:var(--bad); }
-ol { margin:0; padding-left:20px; font-size:14px; color:var(--ink2); } a { color:var(--pen); }
+a { color:var(--pen); }
+.step { display:grid; grid-template-columns:28px 1fr; gap:10px; align-items:start; }
+.step > b { width:28px; height:28px; border-radius:50%; background:var(--pen); color:var(--on-pen); display:grid; place-items:center; font-size:14px; margin-top:10px; }
+.step .small { margin-top:6px; } .step input { margin-top:6px; }
+details { font-size:14px; } details > div { margin-top:8px; } summary { cursor:pointer; min-height:44px; display:flex; align-items:center; }
 button:focus-visible, input:focus-visible, a:focus-visible { outline:2px solid var(--pen); outline-offset:2px; }
 </style>
 </head>
@@ -42,19 +46,24 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline:2px solid v
 
   <section class="page">
     <h2>跟其他裝置同步</h2>
-    <p class="meta">資料會存進你自己的「私人」GitHub repo，手機和電腦用同一組設定就會同步。token 只存在這台裝置。</p>
-    <div><label for="owner">GitHub 帳號</label><input type="text" id="owner" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    <div><label for="repo">放資料的私人 repo</label><input type="text" id="repo" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    <div><label for="token">token</label><input type="password" id="token" autocomplete="off" placeholder="github_pat_…"></div>
-    <div><label for="name">這台裝置叫什麼</label><input type="text" id="name" autocomplete="off" placeholder="例：手機"></div>
-    <button class="btn p" id="save" type="button">儲存並同步</button>
-    <p id="saveMsg" class="small" role="status"></p>
-    <ol>
-      <li>到 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 建立 fine-grained token</a></li>
-      <li>Repository access 選「Only select repositories」，只勾放資料的那個私人 repo</li>
-      <li>Permissions → Repository permissions → Contents 選「Read and write」，其他都不用</li>
-      <li>產生後複製，貼到上面的 token 欄</li>
-    </ol>
+    <p class="meta">你的進度已經放在自己的私人 GitHub repo。這台裝置要一把「鑰匙」（token）才拿得到：</p>
+    <div class="step"><b>1</b><div>
+      <a class="btn p" id="mk" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="width:100%">到 GitHub 建立鑰匙</a>
+      <p class="small">名稱、期限（60 天，到學測後）、權限都幫你填好了。那一頁只要做一件事：<b>Repository access</b> 選 <b>Only select repositories</b>，勾 <b id="repoName">margin-data</b>，拉到最下面按 <b>Generate token</b>，再按複製。</p>
+    </div></div>
+    <div class="step"><b>2</b><div>
+      <button class="btn p" id="paste" type="button" style="width:100%">貼上鑰匙，開始同步</button>
+      <p class="small">貼不上的話，貼在這裡再按「儲存並同步」：</p>
+      <input type="password" id="token" autocomplete="off" placeholder="github_pat_…" aria-label="token">
+    </div></div>
+    <button class="btn s" id="save" type="button">儲存並同步</button>
+    <p id="saveMsg" class="meta" role="status" aria-live="polite"></p>
+    <details><summary class="small">其他設定</summary>
+      <div><label for="owner">GitHub 帳號</label><input type="text" id="owner" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div><label for="repo">放資料的私人 repo</label><input type="text" id="repo" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div><label for="name">這台裝置叫什麼</label><input type="text" id="name" autocomplete="off" placeholder="例：手機"></div>
+    </details>
+    <p class="small">鑰匙只存在這台裝置，只能讀寫那一個私人 repo。手機掉了：到 GitHub → Settings → Personal access tokens 刪掉它。</p>
   </section>
 
   <section class="page">

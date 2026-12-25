@@ -250,8 +250,12 @@
     return (meta.last ? "已同步（" + ago(meta.last) + "）" : "已設定同步") + (n ? "・" + n + " 份等著上傳" : "");
   }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  /* 今日、我的頁上面的提醒：只在同步失敗時出現 */
+  /* 今日、我的頁上面的提醒：第一次打開（這台還沒有資料、也沒設定同步）時帶去設定；同步失敗時說原因 */
   function note() {
+    if (status.state === "off" && !Object.keys(docs).length) {
+      return '<section class="page"><h3>第一次用這台裝置</h3><p class="meta">把你的進度從雲端拿過來：按兩下、貼一次，大約 1 分鐘。</p>' +
+        '<a class="btn p" href="setup.html" style="text-decoration:none">開始設定</a></section>';
+    }
     if (status.state !== "error") return "";
     return '<section class="page"><p class="err">' + esc(label()) + '</p><a class="btn s sm" href="setup.html" style="text-decoration:none;align-self:flex-start">打開同步設定</a></section>';
   }
@@ -293,6 +297,11 @@
       return Promise.all([tx("docs", "readwrite", function (s) { return s.clear(); }), tx("meta", "readwrite", function (s) { return s.clear(); })]);
     });
   }
+
+  /* ---------- 字型：畫面畫好之後才換上（build.js 把 Google Fonts 設成 media="print"，不擋程式執行） ---------- */
+  function fontsOn() { document.querySelectorAll('link[data-font]').forEach(function (l) { l.media = "all"; }); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { requestAnimationFrame(fontsOn); });
+  else requestAnimationFrame(fontsOn);
 
   /* ---------- 離線開啟、新版本提示 ---------- */
   function banner(text, btn, fn) {
