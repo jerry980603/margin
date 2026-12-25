@@ -316,8 +316,9 @@
         });
         setInterval(function () { reg.update().catch(function () { }); }, 3600000);
       }).catch(function () { });
-      var reloading = false;
-      navigator.serviceWorker.addEventListener("controllerchange", function () { if (!reloading) { reloading = true; location.reload(); } });
+      /* 只有「按了更新」才重新整理；第一次裝好時 service worker 接手不用重整（不然第一次打開會莫名跳一下） */
+      var reloading = false, hadCtrl = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener("controllerchange", function () { if (hadCtrl && !reloading) { reloading = true; location.reload(); } hadCtrl = true; });
     });
   }
 
