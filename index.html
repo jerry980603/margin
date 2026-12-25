@@ -142,6 +142,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .dot.on { background: var(--pen); border-color: var(--pen); color: var(--on-pen); font-weight: 500; }
 .inp { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--sheet); padding: 8px 12px; font-size: 16px; width: 100%; }
 .inp.n { width: 80px; text-align: center; }
+.tbg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+.tbg label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; min-width: 0; }
+.tbg .inp.n { width: 64px; padding-inline: 4px; flex: none; }
+.tbg span { line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
 textarea.inp { resize: none; line-height: 1.7; overflow: hidden; }
 .inp::placeholder { color: var(--ink2); }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -793,11 +793,46 @@
   }
 
   /* ---------- 題本（2026-11-30）：寫完一回、一份就記一筆：科目、名稱（自己打），分數可填可不填。
-     存 books/b-<編號>；刪除是標 gone（資料庫只合併不刪） */
-  const TB_SUBJ = ["國文", "英文", "數A", "物理", "化學", "生物", "地科", "自然"];
+     存 books/b-<編號>；刪除是標 gone（資料庫只合併不刪）
+     2026-12-25：國文、英文的作文分開記；各科可以填細項得分（parts），全部填完自動加成總分 */
+  const TB_SUBJ = [["國文", "國文題目"], "國寫", ["英文", "英文題目"], "英文作文", "數A", "自然", "物理", "化學", "生物", "地科"];
+  const TB_NAME = {}; TB_SUBJ.forEach((x) => { TB_NAME[Array.isArray(x) ? x[0] : x] = Array.isArray(x) ? x[1] : x; });
+  /* 沒填滿分時當多少：國綜 100、國寫 50、英文扣掉作文 80、作文 20、自然 128；其他 100 */
+  const TB_FULL = { "國寫": 50, "英文": 80, "英文作文": 20, "自然": 128 };
+  const tbFull = (k) => String(TB_FULL[k] || 100);
+  /* 細項：[名稱, 滿分]；滿分每回不同的不寫 */
+  function tbParts(k) {
+    if (k === "國文") return [["單選"], ["多選"], ["手寫"]];
+    if (k === "國寫") return [["知性題", 25], ["情意題", 25]];
+    if (k === "英文") return [["單字"], ["克漏字與篇章"], ["閱測"], ["混合"], ["翻譯"]];
+    if (k === "英文作文") return ES_RUBRIC;
+    if (k === "數A") return [["單選"], ["多選"], ["填空"], ["手寫"]];
+    if (k === "自然") return ["物理", "化學", "生物", "地科"].reduce((a, x) => a.concat([[x + " 選擇"], [x + " 混合題"]]), []);
+    return k ? [["選擇"], ["混合題"]] : [];
+  }
+  const tbNum = (x) => { const t = String(x == null ? "" : x).trim(); return t === "" ? null : /^\d+(\.\d+)?$/.test(t) ? +t : NaN; };
+  /* 填了幾格、加起來多少（填錯的格子不算） */
+  function tbSum(T) {
+    const P = tbParts(T.subj), v = P.map((x, i) => tbNum(T.p[i])).filter((x) => x != null && !isNaN(x));
+    return { n: v.length, all: P.length, sum: Math.round(v.reduce((a, x) => a + x, 0) * 100) / 100 };
+  }
+  function tbHint(T) {
+    const m = tbSum(T);
+    return !m.n ? "全部填完會自動加成總分；沒得分的填 0。" : m.n < m.all ? "填了 " + m.n + " / " + m.all + " 格，加起來 " + m.sum + "。" : "加起來 " + m.sum + "。";
+  }
+  /* 細項全部填完、總分不是自己打的：總分用加的 */
+  function tbAuto(T) { if (T.man) return; const m = tbSum(T); T.score = m.n && m.n === m.all ? String(m.sum) : ""; }
+  /* 打字時不重畫整頁，只換總分和提示 */
+  function tbTyped(k) {
+    const T = S.draft.tb; if (!T) return;
+    if (k === "tb.score") { T.man = String(T.score).trim() !== ""; return; }
+    if (k.indexOf("tb.p.") !== 0) return;
+    tbAuto(T);
+    const a = $("#tb-score"), b = $("#tb-hint"); if (a) a.value = T.score; if (b) b.textContent = tbHint(T);
+  }
   function tbRows() { return Object.entries(collect("books/")).filter(([k, v]) => v && v.name && !v.gone).map(([k, v]) => Object.assign({ id: k }, v)).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)); }
   function vBooks() {
-    const T = S.draft.tb || (S.draft.tb = { subj: "", name: "", score: "", full: "" }), rows = tbRows(), wk = esMonday(today());
+    const T = S.draft.tb || (S.draft.tb = { subj: "", name: "", score: "", full: "", p: [], man: false, open: false }), rows = tbRows(), wk = esMonday(today());
     const recent = []; rows.forEach((r) => { if (recent.length < 6 && recent.indexOf(r.name) < 0) recent.push(r.name); });
     const cnt = {}; rows.forEach((r) => { cnt[r.subj] = (cnt[r.subj] || 0) + 1; });
     let h = '<main class="main top-pad gut"><div class="wrap stack"><div class="thead"><button class="link" data-act="tool-back" aria-label="回工具">‹</button><h2 class="title">題本</h2></div>' + connNote() +
@@ -805,12 +840,15 @@
       '<section class="page"><h3>寫完一份就記</h3><div class="q"><span class="lab">科目</span>' + chips("tb-subj", TB_SUBJ, T.subj) + "</div>" +
       '<div class="q"><span class="lab">名稱</span><input class="inp" data-draft="tb.name" value="' + esc(T.name) + '" placeholder="例：3800 第五回、講義 p.30～45" aria-label="名稱">' +
       (recent.length ? '<div class="chips">' + recent.map((n) => '<button type="button" class="chip" data-act="tb-name" data-v="' + esc(n) + '">' + esc(n) + "</button>").join("") + "</div>" : "") + "</div>" +
-      '<div class="q"><span class="lab">分數（可以不填）</span><div class="row"><input class="inp n num" inputmode="decimal" data-draft="tb.score" value="' + esc(T.score) + '" aria-label="得分"><span>/</span><input class="inp n num" inputmode="decimal" data-draft="tb.full" value="' + esc(T.full) + '" placeholder="100" aria-label="滿分"></div></div>' +
+      '<div class="q"><span class="lab">分數（可以不填）</span><div class="row"><input class="inp n num" id="tb-score" inputmode="decimal" data-draft="tb.score" value="' + esc(T.score) + '" aria-label="得分"><span>/</span><input class="inp n num" inputmode="decimal" data-draft="tb.full" value="' + esc(T.full) + '" placeholder="' + tbFull(T.subj) + '" aria-label="滿分">' +
+      (T.subj ? '<button type="button" class="link" data-act="tb-open" aria-expanded="' + !!T.open + '">' + (T.open ? "收起細項" : "填細項") + "</button>" : "") + "</div></div>" +
+      (T.subj && T.open ? '<div class="q"><span class="lab">細項得分</span><div class="tbg">' + tbParts(T.subj).map(([n, mx], i) => "<label><span>" + n + (mx ? " / " + mx : "") + '</span><input class="inp n num" inputmode="decimal" data-draft="tb.p.' + i + '" value="' + esc(T.p[i] || "") + '" aria-label="' + n + ' 得分"></label>').join("") + '</div><p class="small num" id="tb-hint">' + tbHint(T) + "</p></div>" : "") +
       (S.ui.tbErr ? '<p class="err">' + esc(S.ui.tbErr) + "</p>" : "") +
       '<button class="btn p" data-act="tb-save">記下來</button></section>';
     h += '<section class="page"><div class="row sb"><h3>寫過的</h3><span class="meta num">這週 ' + rows.filter((r) => r.date >= wk).length + " 份・共 " + rows.length + " 份</span></div>" +
-      (rows.length ? '<p class="small num">' + TB_SUBJ.filter((k) => cnt[k]).map((k) => k + " " + cnt[k]).join("・") + "</p>" +
-        rows.slice(0, 40).map((r) => '<div class="fold"><div class="t"><div>' + esc(r.name) + '</div><span class="meta num">' + (+r.date.slice(5, 7)) + "/" + (+r.date.slice(8)) + "・" + esc(r.subj) + (r.score !== "" && r.score != null ? "・" + esc(r.score) + " / " + esc(r.full || "100") : "") + "</span></div>" +
+      (rows.length ? '<p class="small num">' + Object.keys(TB_NAME).filter((k) => cnt[k]).map((k) => TB_NAME[k] + " " + cnt[k]).join("・") + "</p>" +
+        rows.slice(0, 40).map((r) => '<div class="fold"><div class="t"><div>' + esc(r.name) + '</div><span class="meta num">' + (+r.date.slice(5, 7)) + "/" + (+r.date.slice(8)) + "・" + esc(TB_NAME[r.subj] || r.subj) + (r.score !== "" && r.score != null ? "・" + esc(r.score) + " / " + esc(r.full || "100") : "") + "</span>" +
+          (r.parts ? '<div class="small num">' + tbParts(r.subj).filter(([n]) => r.parts[n] != null).map(([n]) => n + " " + esc(r.parts[n])).join("・") + "</div>" : "") + "</div>" +
           '<button class="link" data-act="tb-del" data-id="' + esc(r.id) + '" aria-label="刪除 ' + esc(r.name) + '">刪除</button></div>').join("")
         : '<p class="meta">還沒有紀錄。</p>') + "</section></div></main>";
     return h;
@@ -2417,7 +2455,9 @@
     "vc-fresh-yes"() { vcAdopt(window.V2.migrate(null, Date.now()).S, "開始了：今天先學新字。"); },   /* 跟 v2 的「從零開始」一樣：新字依級數排好 */
     "m-review-task"() { openReview(true); },
     "m-more"() { openReview(!!(S.rv && S.rv.fromTask), true); },
-    "tb-subj"(ds) { S.draft.tb.subj = ds.v; S.ui.tbErr = ""; },
+    /* 換科目：細項、滿分是上一科的，清掉；自己打的總分留著 */
+    "tb-subj"(ds) { const T = S.draft.tb; if (T.subj !== ds.v) { if (T.subj) T.full = ""; T.p = []; if (!T.man) T.score = ""; } T.subj = ds.v; S.ui.tbErr = ""; },
+    "tb-open"() { S.draft.tb.open = !S.draft.tb.open; },
     "tb-name"(ds) { S.draft.tb.name = ds.v; },
     "tb-save"() {
       const T = S.draft.tb; if (!T) return;
@@ -2425,8 +2465,21 @@
       if (!String(T.name).trim()) { S.ui.tbErr = "打名稱"; S.focusId = null; return; }
       const sc = String(T.score).trim(), fu = String(T.full).trim();
       if (sc && !(+sc >= 0)) { S.ui.tbErr = "分數要是數字"; return; }
-      save("books/b-" + uid36(), { subj: T.subj, name: String(T.name).trim(), score: sc, full: sc ? (fu || "100") : "", date: today(), at: new Date().toISOString() });
-      S.ui.tbMsg = "記下了：" + T.subj + " " + String(T.name).trim(); S.ui.tbErr = ""; S.draft.tb = { subj: T.subj, name: "", score: "", full: fu };
+      if (fu && !(+fu > 0)) { S.ui.tbErr = "滿分要是數字"; return; }
+      if (sc && +sc > +(fu || tbFull(T.subj))) { S.ui.tbErr = "得分 " + sc + " 比滿分 " + (fu || tbFull(T.subj)) + " 高，改一下得分或滿分"; return; }
+      const parts = {}, P = tbParts(T.subj);
+      for (let i = 0; i < P.length; i++) {
+        const v = tbNum(T.p[i]); if (v == null) continue;
+        if (isNaN(v)) { S.ui.tbErr = P[i][0] + "要是數字"; return; }
+        if (P[i][1] && v > P[i][1]) { S.ui.tbErr = P[i][0] + "最多 " + P[i][1] + " 分"; return; }
+        parts[P[i][0]] = String(v);
+      }
+      const m = tbSum(T), diff = sc && m.n === m.all && m.sum !== +sc;
+      const doc = { subj: T.subj, name: String(T.name).trim(), score: sc, full: sc ? (fu || tbFull(T.subj)) : "", date: today(), at: new Date().toISOString() };
+      if (m.n) doc.parts = parts;
+      save("books/b-" + uid36(), doc);
+      S.ui.tbMsg = "記下了：" + TB_NAME[T.subj] + " " + doc.name + (diff ? "（細項加起來 " + m.sum + "，跟總分 " + sc + " 不一樣）" : "");
+      S.ui.tbErr = ""; S.draft.tb = { subj: T.subj, name: "", score: "", full: fu, p: [], man: false, open: T.open };
     },
     "tb-del"(ds) { save("books/" + ds.id, { gone: true }); S.ui.tbMsg = "刪掉了"; },
     "pl-edit"(ds) { const x = bigPlan()[+ds.i]; S.draft.pl = { i: +ds.i, focus: x.focus || "", papers: x.papers || "", check: x.check || "" }; },
@@ -2618,6 +2671,7 @@
     const el = e.target, k = el.dataset && el.dataset.draft;
     if (k) { const p = k.split("."); let o = S.draft; for (let i = 0; i < p.length - 1 && o; i++) o = o[p[i]]; if (o) o[p[p.length - 1]] = el.value; }
     if (el.tagName === "TEXTAREA") grow(el);
+    if (k && k.indexOf("tb.") === 0) tbTyped(k);
     if (k && k.indexOf("es.") === 0) { const w = $("#es-wc"); if (w && k === "es.text") w.textContent = esWords(el.value); esKeep(); }
     if (el.id === "bk-inp" && S.bk && !S.bk.firstKey) S.bk.firstKey = Date.now();
     if (el.id === "vc-find" && S.vc && S.vc.s) { S.draft.vcFind = el.value; const r = $("#vc-find-res"); if (r) r.innerHTML = vcFindHTML(el.value); }
