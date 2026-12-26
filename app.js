@@ -1277,7 +1277,7 @@
      字庫約 1.9 MB，打開「工具」或今天的單字任務時才載入。存檔怎麼拆見 vocab-store.js */
   const MV = window.MarginVocab;
   const VC_FILES = ["vocab/bank.js"].concat(Array.from({ length: 48 }, (_, i) => "vocab/w" + (i + 1) + ".js"), ["vocab/p1.js", "vocab/prio.js", "vocab/dist.js", "vocab/core.js",
-    "vocab-pairs.js", "vocab-groups.js", "vocab-senses.js", "vocab-extra.js"]);   /* 最後四個：一字多義、相似字＆同字根 */
+    "vocab-pairs.js", "vocab-groups.js", "vocab-senses.js", "vocab-extra.js"]);   /* 最後四個：一字多義、相似字＆同字根（vocab-pairs.js 2026-12-26 起不出題，配對都併進字組） */
   const VC_IDLE = 90000, VC_AUTO = 1200, VC_AUTO_MC = 2500;   /* 選擇題答對留 2.5 秒才自動下一題：來得及按「其實是刪去的／猜的」 */
   /* 每題倒數：看英選中 3 秒、句子題 10 秒（2026-11-04 從 5／15 秒縮短；拼字不倒數）。
      2026-11-10 先想再選：倒數算在「想」這一步，時間到＝想不出來；出了選項就不倒數 */
@@ -1625,7 +1625,7 @@
   /* 一個部分的明細＋只練這個 */
   const VC_PART_NOTE = {
     s: "簡單字的其他意思：看句子，選這裡的意思。先排歷屆考卷常出現的（101～115 年至少 3 年），第一次就對＝會了。",
-    g: "長得像的字、同字根的字：看中文選英文。單字裡學過的才會出，答完看差在哪、字根怎麼拆。",
+    g: "長得像的字、同字根的字，一組 5～6 個：第一次先看比較表，再把英文和中文配對；之後複習先配對、配完才看表。同組一半以上的字在單字裡學過才會出。題數照字數算。",
     b: "每個字的基礎意思和片語，第 3～5 級為主，第 6 級只放考卷常考的。新字、複習照原本的方式排。"
   };
   function vcPartHTML(k, s) {
@@ -1636,7 +1636,7 @@
     let x = '<section class="page"><div class="row sb"><span class="meta">會了</span><span class="num"><b>' + I.known.toLocaleString() + "</b> / " + I.total.toLocaleString() + "（" + Math.round(100 * I.known / Math.max(1, I.total)) + "%）</span></div>" + vcBar(I) +
       '<div class="lines num">' + rows.map((r) => '<div class="row sb"><span>' + r[0] + "</span><span>" + r[1].toLocaleString() + "</span></div>").join("") + "</div>" +
       (k === "s" && I.more ? '<p class="small num">另外還有 ' + I.more.toLocaleString() + " 個較少考的意思，常考的練完才排。</p>" : "") +
-      (k === "g" ? '<p class="small num">' + (I.locked ? "其中 " + I.locked + " 題要等單字學到才出。" : "") + (I.more ? "另外還有 " + I.more + " 題不是考卷重要字，排在後面。" : "") + "</p>" : "") +
+      (k === "g" ? '<p class="small num">' + (I.locked ? "其中 " + I.locked + " 個字的組要等單字學到才出。" : "") + (I.more ? "另外還有 " + I.more + " 個字的組不是考卷重要字，排在後面。" : "") + "</p>" : "") +
       (k === "b" && I.paused ? '<p class="small num">另外 ' + I.paused.toLocaleString() + " 個暫時不排：簡單的第 1、2 級（快篩暫停中）、考卷少見的第 6 級。</p>" : "") +
       '<p class="small">' + VC_PART_NOTE[k] + "</p></section>";
     x += '<section class="page"><div class="row sb"><span class="lab">每天幾題</span>' + vcStepHTML(k, s) + "</div>" +
@@ -2016,6 +2016,77 @@
     save("vx/state", p);
   }
   const VX_OUT = { known: "會了，不再出", in3: "3 天後再考", in7: "7 天後再考", graduate: "畢業了，不再出", redo: "這段最後再考一次", redoOk: "過關，明天再考", again: "等一下再考一次" };
+  /* 相似字＆同字根：一組一題（2026-12-26 使用者：「列表顯示比較 然後再用個小測驗」「測驗換成對照意思」）。
+     第一次出現先看比較表（m.study），再配對：點左邊的英文、再點右邊的中文；對了兩邊標 ✓ 鎖住、自動選下一個，
+     錯了那個中文標 ✕、記一次。配完照有沒有配錯排程，再出比較表（標出配錯的）。中文多 1 個不是這組的，免得最後用刪去法 */
+  const vxMInit = (q) => ({ study: !!q.fresh, sel: q.left[0], done: {}, miss: {}, bad: {}, flash: null });
+  function vxML(i) { const W = S.vx, m = W && W.m; if (!m || m.study || W.res || m.done[i] != null) return; m.sel = i; m.flash = null; }
+  function vxMR(j) {
+    const W = S.vx, m = W && W.m, q = W && W.q;
+    if (!m || m.study || W.res || m.sel == null || !q.right[j] || Object.values(m.done).indexOf(j) > -1) return;
+    const r = q.rows[m.sel];
+    if (q.right[j].i === m.sel) {
+      m.done[m.sel] = j; m.flash = null;
+      m.sel = q.left.find((i) => m.done[i] == null);
+      if (m.sel == null) vxMFinish();
+    } else { m.miss[r.wl] = (m.miss[r.wl] || 0) + 1; (m.bad[m.sel] = m.bad[m.sel] || []).push(q.right[j].t); m.flash = j; }
+  }
+  /* 不知道：還沒配的都算配錯，直接看答案 */
+  function vxMGive() {
+    const W = S.vx, m = W && W.m, q = W && W.q;
+    if (!m || m.study || W.res) return;
+    q.left.forEach((i) => { if (m.done[i] != null) return; const w = q.rows[i].wl; m.miss[w] = (m.miss[w] || 0) + 1; m.done[i] = q.right.findIndex((o) => o.i === i); });
+    m.sel = null; m.flash = null; m.gave = true;
+    vxMFinish();
+  }
+  function vxMFinish() {
+    const W = S.vx, q = W.q, m = W.m, n = q.rows.length, c = q.rows.filter((r) => !m.miss[r.wl]).length;
+    W.res = window.VX.answer(W.X, W.R, q, c === n, Date.now(), S.vc.s, { n: n, c: c, miss: m.miss });
+    vxCount(n, c); vxSave(q.key);
+  }
+  /* 比較表：一個字一列；長得像的組標出跟最像的字不一樣的字母；配錯的寫你配成什麼 */
+  function vxTable(q, m) {
+    const mk = q.gk !== "r";
+    return '<div class="vx-rows">' + q.rows.map((r, i) => {
+      const bad = m && m.miss[r.wl];
+      return '<div class="vx-wd" aria-label="' + esc(r.w) + '">' + (bad ? '<span class="badline">✕ </span>' : "") + (mk && r.d ? vxDiff(r.d) : esc(r.w)) + "</div>" +
+        '<div><span class="vtag">' + esc(r.p) + "</span> " + esc(r.zh) + (r.note ? '<span class="vnote">' + esc(r.note) + "</span>" : "") +
+        (bad && m.bad[i] ? '<span class="vmiss">' + (m.bad[i].filter((t) => t !== "不知道").length ? "你配成：" + esc(m.bad[i].filter((t) => t !== "不知道").join("、")) : "不知道") + "</span>" : "") + "</div>";
+    }).join("") + "</div>";
+  }
+  function vVxMatch() {
+    const W = S.vx, q = W.q, R = W.R, res = W.res, m = W.m;
+    const pos = R.phase === "redo" ? "錯的再考・剩 " + R.redo.length + " 組" : "第 " + (R.total - R.queue.length + (res ? 0 : 1)) + " / " + R.total + " 組";
+    const pct = R.phase === "redo" ? 100 : Math.round((R.total - R.queue.length) / Math.max(1, R.total) * 100);
+    let x = '<div class="gut"><div class="wrap fullwrap"><div class="top"><span>' + VC_PART.g + '</span><span class="num">' + esc(pos) + '</span><button class="link" data-act="vx-end">結束</button></div>' +
+      '<div class="vxbar" aria-hidden="true"><i style="width:' + pct + '%"></i></div>';
+    const head = '<div class="row sb"><b>' + esc(q.name) + '</b><span class="small num">' + q.rows.length + " 個字</span></div>";
+    if (m.study) {
+      return x + '<section class="page">' + head + '<p class="small">先比一比差在哪，看完就配對。</p>' + vxTable(q, null) + "</section>" +
+        '<div class="bottom stick"><button class="btn p full" data-act="vx-mstart">看完了，開始配對</button></div></div></div>';
+    }
+    if (!res) {
+      const used = Object.values(m.done);
+      x += '<section class="page">' + head + '<p class="small">點英文，再點它的中文（中文多一個不是這組的）</p><div class="vm">' +
+        '<div class="stack">' + q.left.map((i) => {
+          const d = m.done[i] != null;
+          return '<button class="opt vxp' + (d ? " right" : i === m.sel ? " on" : "") + '" data-act="vx-ml" data-i="' + i + '"' + (d ? " disabled" : "") + ' aria-pressed="' + (i === m.sel) + '">' + (d ? "✓ " : "") + esc(q.rows[i].w) + "</button>";
+        }).join("") + "</div>" +
+        '<div class="stack">' + q.right.map((o, j) => {
+          const d = used.indexOf(j) > -1, f = m.flash === j;
+          return '<button class="opt' + (d ? " right" : f ? " wrong" : "") + '" data-act="vx-mr" data-i="' + j + '"' + (d ? " disabled" : "") + ">" + (d ? "✓ " : f ? "✕ " : "") + esc(o.t) + "</button>";
+        }).join("") + "</div></div>" +
+        '<button class="link vre" data-act="vx-mgive">不知道，看答案</button></section>';
+      return x + "</div></div>";
+    }
+    const nb = q.rows.filter((r) => m.miss[r.wl]).length;
+    x += '<section class="page">' + head + '<div class="vfb">' + (res.ok ? '<p class="okline">✓ 全部配對・' + esc(VX_OUT[res.out] || "") + "</p>"
+      : '<p class="badline">✕ ' + (res.retracted ? "改成答錯" : m.gave && !Object.keys(m.bad).some((i) => m.bad[i].some((t) => t !== "不知道")) ? "沒關係" : "配錯 " + nb + " 個") + "・" + esc(VX_OUT[res.out] || "") + "</p>") + "</div>" +
+      vxTable(q, m) +
+      (res.ok ? '<button class="link vre" data-act="vx-retract" aria-label="其實有猜的：改成答錯">其實有猜的</button>'
+        : !res.retracted && !m.gave ? '<button class="link vre" data-act="vx-void" aria-label="我配的也說得通：這組不算">我配的也說得通</button>' : "") + "</section>";
+    return x + '<div class="bottom stick"><button class="btn p full" data-act="vx-next">下一組</button></div></div></div>';
+  }
   /* 開始一個部分：今天沒有要練的就回傳 false。more：今天的做完了，再練 10 題 */
   function vxBegin(k, more) {
     const W = vx();
@@ -2033,13 +2104,14 @@
     W.res = null; W.pick = null;
     if (!key) { vxFinish(); return; }
     W.q = window.VX.question(W.X, S.vc.s, key);
+    W.m = W.q && W.q.kind === "g" ? vxMInit(W.q) : null;
     if (!W.q) { /* 出不了題（字庫改過）：跳過這題 */ if (W.R.phase === "redo") W.R.redo.shift(); else { W.R.queue.shift(); W.R.total--; } vxGo(); return; }
     S.screen = "vxq";
   }
   /* 一個部分做完：從「開始」進來的直接接下一個，否則停在這一段的結果 */
   function vxFinish() {
     const W = S.vx, R = W.R, k = R.kind, run = S.vcRun || {};
-    W.last = { kind: k, n: R.total, first: R.first, all: R.n }; W.R = null; W.q = null;
+    W.last = { kind: k, n: R.total, first: R.first, all: R.n, words: R.words }; W.R = null; W.q = null; W.m = null;
     vcPersist([]);
     if (!run.chain) { S.screen = "vxend"; S.vcRun = null; S.vc.lastN = vcDone(S.vc.s); return; }
     if (k === "s" && vxBegin("g")) return;
@@ -2056,7 +2128,7 @@
   }
   function vxPick(i) {
     const W = S.vx;
-    if (!W || !W.q || W.res || i >= W.q.opts.length) return;
+    if (!W || !W.q || W.q.kind === "g" || W.res || i >= W.q.opts.length) return;
     const ok = i === W.q.ans;
     W.pick = i; W.res = window.VX.answer(W.X, W.R, W.q, ok, Date.now(), S.vc.s);
     vxCount(1, ok ? 1 : 0); vxSave(W.q.key);
@@ -2071,6 +2143,7 @@
   const vxDiff = (d) => d.map((c) => (c.d ? '<mark class="vx-mk">' + esc(c.c) + "</mark>" : esc(c.c))).join("");
   /* 頂端一行：哪一種＋第幾題（錯的再考時寫還剩幾個）＋結束；下面一條細進度線 */
   function vVxQ() {
+    if (S.vx.q.kind === "g") return vVxMatch();
     const W = S.vx, q = W.q, R = W.R, res = W.res, done = !!res, sK = q.kind === "s";
     const pos = R.phase === "redo" ? "錯的再考・剩 " + R.redo.length : (R.total - R.queue.length + (done ? 0 : 1)) + " / " + R.total;
     const pct = R.phase === "redo" ? 100 : Math.round((R.total - R.queue.length) / Math.max(1, R.total) * 100);
@@ -2110,7 +2183,7 @@
   function vVxEnd() {
     const L = S.vx.last || { n: 0, first: 0, all: 0, kind: "s" }, I = vx() ? vxInfo(L.kind) : { extra: 0 };
     return '<div class="gut"><div class="wrap fullwrap"><div class="top"><span>' + VC_PART[L.kind] + "</span>" + vcTimer() + "<span></span></div>" +
-      '<h2 class="title">這段做完了</h2><section class="page"><div class="lines num"><div>' + L.n + " 題，第一次就對 " + L.first + " 題</div>" +
+      '<h2 class="title">這段做完了</h2><section class="page"><div class="lines num"><div>' + (L.kind === "g" ? L.n + " 組（" + (L.words || 0) + " 個字），整組全對 " + L.first + " 組" : L.n + " 題，第一次就對 " + L.first + " 題") + "</div>" +
       (L.all > L.n ? "<div>錯的都再考到對了</div>" : "") + (I.total ? "<div>會了 " + I.known + " / " + I.total + "</div>" : "") + "</div></section>" +
       '<div class="bottom">' + (I.extra ? '<button class="btn s full" data-act="vx-start" data-k="' + L.kind + '" data-more="1">再練 ' + Math.min(window.VX.ROUND, I.extra) + " 題</button>" : "") + '<button class="btn p full" data-act="vc-again">回單字</button></div></div></div>';
   }
@@ -2430,9 +2503,13 @@
     "vc-end"() { vcFinish(false); },
     "vx-start"(ds) { S.ui.vcPane = null; S.vcRun = null; vxBegin(ds.k, ds.more === "1"); },
     "vx-pick"(ds) { vxPick(+ds.i); },
+    "vx-mstart"() { if (S.vx && S.vx.m) { S.vx.m.study = false; window.scrollTo(0, 0); } },
+    "vx-ml"(ds) { vxML(+ds.i); },
+    "vx-mr"(ds) { vxMR(+ds.i); },
+    "vx-mgive"() { vxMGive(); },
     "vx-next"() { if (S.vx && S.vx.R) { clearTimeout(S.vx.auto); vxGo(); window.scrollTo(0, 0); } },
-    "vx-retract"() { const W = S.vx; if (!W || !W.res || !W.res.ok) return; clearTimeout(W.auto); W.res = window.VX.retract(W.X, W.R, W.q, W.res, Date.now(), S.vc.s); W.pick = -2; vxCount(0, -1); vxSave(W.q.key); },
-    "vx-void"() { const W = S.vx; if (!W || !W.res || W.res.ok) return; const key = W.q.key; if (window.VX.voidQ(W.X, W.R, W.q, W.res, Date.now())) { vxCount(-1, 0); vxSave(key); vxGo(); window.scrollTo(0, 0); } },
+    "vx-retract"() { const W = S.vx; if (!W || !W.res || !W.res.ok) return; clearTimeout(W.auto); W.res = window.VX.retract(W.X, W.R, W.q, W.res, Date.now(), S.vc.s); W.pick = -2; if (W.q.kind !== "g") vxCount(0, -1); vxSave(W.q.key); },
+    "vx-void"() { const W = S.vx; if (!W || !W.res || W.res.ok) return; const key = W.q.key; const o = W.res.opt; if (window.VX.voidQ(W.X, W.R, W.q, W.res, Date.now())) { if (o) vxCount(-o.n, -o.c); else vxCount(-1, 0); vxSave(key); vxGo(); window.scrollTo(0, 0); } },
     "vx-end"() { if (S.vx) vxStop(); window.scrollTo(0, 0); },
     "vc-again"() { if (S.vcTask && S.active) S.screen = "vchome"; else { S.screen = null; S.tab = "tools"; S.tool = "vocab"; } if (S.vc) S.vc.result = S.vcTask ? null : S.vc.result; },
     "vc-back-focus"() { S.screen = "focus"; },
@@ -2705,7 +2782,8 @@
   document.addEventListener("keydown", (e) => {
     const W = S.vx;
     if (S.screen !== "vxq" || !W || !W.q || e.isComposing) return;
-    if (e.key === "Enter" && W.res) { e.preventDefault(); ACT["vx-next"](); render(); }
+    if (e.key === "Enter" && W.m && W.m.study) { e.preventDefault(); ACT["vx-mstart"](); render(); }
+    else if (e.key === "Enter" && W.res) { e.preventDefault(); ACT["vx-next"](); render(); }
     else if (!W.res && e.key >= "1" && e.key <= "4") { vxPick(+e.key - 1); render(); }
     else if (!W.res && (e.key === "0" || e.key === "?")) { vxPick(-1); render(); }
   });
